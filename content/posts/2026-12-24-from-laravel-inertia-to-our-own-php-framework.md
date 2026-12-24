@@ -1,7 +1,7 @@
 ---
-title: "From Laravel and Inertia to our own PHP framework"
+title: "We rewrote Rebit Play from Laravel PHP to CrabPHP"
 layout: post
-description: How Rebit's backend went from a Laravel + Inertia monolith, to a JSON API, to CrabPHP, with production numbers, the bugs we hit, and when you should not do this.
+description: How we rewrote Rebit Play's backend from Laravel PHP to CrabPHP, by way of Inertia and a JSON API, with production numbers, the bugs we hit, and when you should not do this.
 tags:
     - laravel
     - php
@@ -9,9 +9,9 @@ tags:
     - performance
 ---
 
-On December 24, 2026, at 04:15 in the morning in Vietnam, we closed [Rebit](https://rebit.cc). Three minutes and seven seconds later it was open again, and Laravel was no longer answering.
+On December 24, 2026, at 04:15 in the morning in Vietnam, we closed [Rebit Play](https://rebit.cc). Three minutes and seven seconds later it was open again, and Laravel PHP was no longer answering.
 
-Rebit lets you play retro games in the browser and on your phone, alone or with friends. The backend keeps libraries, saves, rooms, replays, payments and an admin panel. It started as a normal Laravel app. Now it runs on [CrabPHP](https://github.com/crabphp/framework), a PHP framework I started in May.
+Rebit Play lets you play retro games in the browser and on your phone, alone or with friends. The backend keeps libraries, saves, rooms, replays, payments and an admin panel. It started as a normal Laravel PHP app with Inertia. Now it runs on [CrabPHP](https://github.com/crabphp/framework), a PHP framework I started in May.
 
 The short version, for the same server on the same night:
 
