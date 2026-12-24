@@ -11,11 +11,11 @@ tags:
 
 In January 2025 I wrote about [our 1,000 Laravel websites](/posts/how-we-handle-1000-laravel-websites-on-single-server), and there was this line: *"Rewrite it in Rust (just kidding 😂). We'll stay with Laravel for sure."*
 
-Yeah, about that.
+That was about our stores. For Rebit Play, my other project, I changed my mind xD
 
-Those stores are another story, but on December 24, 2026, at 04:15 Vietnam time, we took [Rebit Play](https://rebit.cc) offline. 3 minutes and 7 seconds later it was back, and Laravel PHP wasn't running it anymore. (It's still not Rust xD.)
+On December 24, 2026, at 04:15 Vietnam time, we took [Rebit Play](https://rebit.cc) offline. It came back 3 minutes and 7 seconds later, and it wasn't running on Laravel PHP anymore.
 
-Rebit Play lets you play retro games in the browser and on your phone, alone or with friends. The backend takes care of libraries, saves, rooms, replays, payments, and the admin. It started as a normal Laravel app with Inertia, and now it runs on [CrabPHP](https://github.com/crabphp/framework), a PHP framework I started in May. Yes, I know, another PHP framework 🫠
+Rebit Play lets you play retro games in the browser and on your phone, alone or with friends. The backend takes care of libraries, saves, rooms, replays, payments, and the admin. It started as a normal Laravel app with Inertia, and now it runs on [CrabPHP](https://github.com/crabphp/framework), a PHP framework I started in May (yes, I know, another PHP framework 🫠).
 
 If you only came for the numbers, here they are. Same server, same night:
 
@@ -49,7 +49,7 @@ Of course you can put your website in a WebView and call it an app. I didn't wan
 
 So in July we split it: a new repo with one React client that builds for the web, the PWA, and the phone apps. Laravel stayed as the backend and just returned JSON under `/api/v1`. There's also an OpenAPI file, and the client generates its types from it.
 
-The first try was a disaster. We merged the big API branch on July 21 at 20:19, and at 21:59 we reverted everything. 772 files, 152,936 lines, goodbye.
+The first try was a disaster. We merged the big API branch on July 21 at 20:19, and at 21:59 we reverted all of it, 772 files and 152,936 lines.
 
 What went wrong? That branch changed the API and the database at the same time. It had 25 migrations, and the old app was still live on the same tables. I was already patching things like "preserve legacy credential storage", and at some point you have to admit it's not going to work.
 
@@ -63,7 +63,7 @@ After that it was smooth:
 
 ## So what was Laravel still doing?
 
-Not much, honestly. No sessions for players, no Blade for the app, no Inertia. It read a token, ran a few queries, sometimes talked to object storage, and returned some JSON.
+For the app itself, not much, honestly. The marketing pages and the admin were still there, but a player's request just read a token, ran a few queries, sometimes talked to object storage, and got some JSON back.
 
 It did that fine. But look at our traffic:
 
@@ -72,15 +72,15 @@ It did that fine. But look at our traffic:
 - **Replays:** the same thing, in chunks, while people are playing.
 - **Small reads:** library, settings, notifications.
 
-With PHP-FPM, one request keeps one worker busy from start to finish, and we had 20 workers. So when a worker waits two seconds for storage, it does nothing for two seconds, and nobody else can use it. Meanwhile a tiny heartbeat has to boot the whole framework, open a new MySQL connection, and wait in line behind the uploads.
+With PHP-FPM, one request keeps one worker busy from start to finish, and we had 20 workers. So when a worker waits two seconds for storage, it does nothing for two seconds, and nobody else can use it. Meanwhile a tiny heartbeat has to wait in line behind the uploads, then boot the whole framework and open a new MySQL connection.
 
-And that connection isn't free. Laravel sends two statements every time it opens one, `USE` and `SET NAMES`. I checked MySQL's own statistics, and those two took about 31% of all statement time. You read that right, 31%, before doing anything useful 😅
+And that connection isn't free. Laravel sends two statements every time it opens one: `USE`, and a `SET NAMES` that also sets the SQL mode. I checked MySQL's own statistics, and those two took about 31% of all statement time. You read that right, 31%, before doing anything useful 😅
 
 ### Why not just use Octane?
 
 Fair question. If your only problem is boot time, use Octane. Seriously, don't rewrite your app. It's much cheaper than what we did.
 
-Octane alone wouldn't fix the waiting though. A normal Laravel request that waits for storage still holds its worker. We could work around that too: put the uploads in their own FPM pool, or let the client send saves straight to storage, like we already do with game files. Those are real options, and also cheaper.
+Octane alone wouldn't fix the waiting though. Each worker still handles one request at a time, so a request that waits for storage still holds its worker. We could work around that without a rewrite too: stay on FPM and give the uploads their own pool, or let the client send saves straight to storage, like we already do with game files. Those are real options, and also cheaper.
 
 So why the rewrite? Because I was building CrabPHP, and I wanted it to run a real product with real users, not another hello world benchmark. If my framework is broken, I want to be the first one who suffers from it 😂
 
@@ -105,11 +105,11 @@ $this->async->all([
 ]);
 ```
 
-Of course it's not free. Nothing cleans the memory after each request, so if a service remembers the last user, congratulations, you have a security bug. One blocking call stops everyone on that worker, so unzipping a game or drawing an image has to go to a queue worker. PHP-FPM forgives all of these sins, and you only notice when it's gone.
+Of course it's not free. With PHP-FPM everything is thrown away after each request, and here it isn't. If a shared service keeps the current user in a property, it can leak into the next request, or even into another one that is running at the same time. That's a security bug. And anything that blocks or eats the CPU stops everyone on that worker, so unzipping a game or drawing an image has to go to a queue worker.
 
 ## How do you know the new one is the same?
 
-Rebit has more than 180 API and webhook routes, about 100 page templates, and 124 Filament files for the admin. And we can't force everyone to update the app on their phone, so the new backend had to answer exactly like the old one.
+Rebit has more than 180 API and webhook routes, about 100 templates for the marketing pages, and 124 Filament files for the admin. And we can't force everyone to update the app on their phone, so the new backend had to answer exactly like the old one.
 
 The tool for this is really simple. It starts both backends on one copy of the database, asks both the same question, and compares the status, headers, and body:
 
@@ -135,7 +135,7 @@ So I gave the code to another AI and asked for a mean review. It found **53 prob
 
 We fixed them and reviewed again. It went 53, 50, 35, and then finally nothing serious.
 
-The scariest one was found by the comparison tool, after we made it stricter: the CORS headers were missing. All tests were green, and after the switch the app wouldn't have loaded for anyone. Imagine that at 4 in the morning.
+The scariest one was found by the comparison tool, after we taught it to ask like a browser on another domain does: the CORS headers were missing. All tests were green, but if we had switched like that, the app wouldn't have loaded for anyone.
 
 ## Yes, AI wrote most of it
 
@@ -143,11 +143,11 @@ I already told you that [I don't code anymore](/posts/i-dont-code-anymore-i-maan
 
 The first message about this rewrite was on December 22 at 11:42, and the switch was on December 24 at 04:18. That's 40 hours and 144 commits. Claude wrote most of the code, Codex did most of the reviews, and I made the decisions and said no a lot.
 
-There's no magic prompt here. It worked because the old app could answer "is this correct?" thousands of times without asking me. If you don't have something like that, you just have 40 hours of AI code that nobody has read. Good luck with that 😂
+It only worked because we could ask the old app "is this correct?" thousands of times, and then let the mean reviews find what that missed. Without something like that, you just have 40 hours of AI code that nobody has checked.
 
 The code didn't get smaller either: ours went from about 43,000 lines to about 44,000. But everything around it did. We went from 153 production packages to 22, and `vendor` from 336 MB to 63 MB.
 
-We also had to add some things to the framework first: a cache that serves the old value while it makes the new one, uploads that only accept one exact file, and a reload that works under Supervisor. And there was no Filament on our side, so now there is [Deck](https://github.com/crabphp/deck). You write the screens in PHP, like Filament, and it renders them with React. You don't need to touch any JavaScript (you know I don't like it).
+We also had to add some things to the framework first: a cache that serves the old value while it makes the new one, upload links that accept only one exact file (by its hash), and a reload that works under Supervisor. And there was no Filament on our side, so now there is [Deck](https://github.com/crabphp/deck). You write the screens in PHP, like Filament, and it renders them with React. You don't need to touch any JavaScript (you know I don't like it).
 
 ## The switch
 
@@ -163,13 +163,13 @@ So we did it all at once, with a way back:
 4. Start the new queue and scheduler, and test while the door is still closed.
 5. Point nginx to the new backend.
 
-Both use the same tables and the same bucket, so going back would take about two minutes and lose nothing. It's the rule from July again: we only added tables, and didn't change any that Laravel was using.
+Both use the same tables and the same bucket, so going back would take about two minutes and lose nothing. We practiced that on a copy first, there and back. It's a softer version of the rule from July: we added new tables, but didn't touch any that Laravel was using.
 
 It was down from 21:15:14 to 21:18:21 UTC (still December 23 over there). More than 100 people were playing when it came back. Afterwards we checked the database against the bucket, and every game and every save still had its file.
 
 ## The numbers
 
-I need to be honest about one thing first. Before the switch I also gave MySQL 1 GB of memory, because it was running with 128 MB. The default. On a production server 🤦
+I need to be honest about one thing first. Before the switch I also changed MySQL's `innodb_buffer_pool_size` from 128 MB to 1 GB (yes, it was still the default, on a production server 🤦).
 
 That helps any framework, so if I compared this week with last week, CrabPHP would get the credit for a MySQL setting. That's cheating. So in this table **both sides already have the 1 GB**: Laravel's last hour against the first full hour of the new backend, in milliseconds, measured by nginx.
 
@@ -203,8 +203,8 @@ And look at the replay chunks: almost nothing changed. It's one file and one wai
 Of course something broke:
 
 - The first visitor of the Discover page waited 14 seconds, because the cache was empty. Sorry, whoever you are.
-- Room reports got a deadlock sometimes. Laravel only inserted the missing players. The new code inserted all of them again and let MySQL ignore the duplicates, which looks harmless, but it locks the end of the table. When two rooms reported at the same moment, one of them lost.
-- Sometimes storage just doesn't answer. Small requests waited the full 60 seconds. Now they give up after 10 and try again.
+- Room reports got a deadlock sometimes. Laravel only inserted the missing players. The new code inserted all of them again and let MySQL ignore the duplicates, which looks harmless, but InnoDB then locks the gap at the end of the index. When two rooms reported at the same moment, one of them lost.
+- Sometimes object storage just doesn't answer, and even a small request to it would hang for 60 seconds. Now it gives up after 10 and tries again.
 - The admin kicked me out after 12 hours. In Laravel it was 180 days. The tool never compared that, because nobody told it to.
 
 In the first eight hours or so we had three 5xx errors in about 258,000 requests, and two of them were that deadlock. I can live with that.
@@ -215,15 +215,9 @@ We also found a bug that was in both backends: the button that resets your contr
 
 Probably not 😂
 
-If you're starting something new, use Laravel. If your site is slow, check your queries and your MySQL memory first (please, just go and check it now). If boot time is the problem, use Octane. The rewrite comes after all the cheap things.
+If you're starting something new, use Laravel. If your site is slow, check your queries and your MySQL buffer pool first (please, just go and check it now). A rewrite comes after all the cheap things.
 
-But if you really have to move something big, this is what I learned:
-
-1. **Don't change the database and the code at the same time.** We broke this rule in July and paid for it the same night.
-2. **Let the old system check the new one.** Ask both, compare everything, every time you change something.
-3. **Then don't trust the result.** Ask someone mean to read the code. Our "0 different" had 53 problems in it.
-4. **Only one system should write.** With two, you get a new kind of bug that neither of them has alone.
-5. **Practice going back,** not only going forward.
+But if you really have to move something big, don't change the database and the code at the same time. We did that in July and paid for it the same night. Compare the new system with the old one on everything, then let someone mean read the code anyway. Let only one of them write. And practice going back before you need it.
 
 I still think Laravel is excellent, and Rebit wouldn't be here without it. It's still installed on the server for another week or two, turned off, just in case.
 
